@@ -7,6 +7,7 @@ import {
   planChunks,
   planPagesPerBatch,
   rangeLabel,
+  splitBySize,
 } from '@/lib/chunk-plan'
 
 // Measured 2026-10-13 (claude-sonnet-4-6, max_tokens 8192, the old verbose
@@ -111,5 +112,23 @@ describe('planChunks', () => {
     expect(rangeLabel({ from: 1, to: 6 })).toBe('1–6')
     expect(rangeLabel({ from: 8, to: 8 })).toBe('8')
     expect(DENSITY.settlement).toEqual({ tokensPerItem: 130, perPage: 0, fixed: 500, defaultRowsPerPage: 14 })
+  })
+})
+
+describe('splitBySize — photos under the host body limit', () => {
+  it('cuts a batch so no chunk weighs more than the budget, in order', () => {
+    // Six photos of 10 each, a budget of 25: two per call.
+    expect(splitBySize([{ from: 1, to: 6 }], [10, 10, 10, 10, 10, 10], 25)).toEqual([
+      { from: 1, to: 2 }, { from: 3, to: 4 }, { from: 5, to: 6 },
+    ])
+  })
+  it('leaves a chunk that already fits alone, and never merges chunks', () => {
+    expect(splitBySize([{ from: 1, to: 2 }, { from: 3, to: 3 }], [5, 5, 5], 100)).toEqual([{ from: 1, to: 2 }, { from: 3, to: 3 }])
+  })
+  it('a photo heavier than the budget gets its own chunk', () => {
+    expect(splitBySize([{ from: 1, to: 3 }], [5, 50, 5], 20)).toEqual([{ from: 1, to: 1 }, { from: 2, to: 2 }, { from: 3, to: 3 }])
+  })
+  it('respects ranges that do not start at page 1', () => {
+    expect(splitBySize([{ from: 4, to: 6 }], [99, 99, 99, 8, 8, 8], 16)).toEqual([{ from: 4, to: 5 }, { from: 6, to: 6 }])
   })
 })

@@ -25,7 +25,9 @@
 import { getPdfPageCount, slicePdfPages } from '@/lib/pdf-split'
 import { normalizePdfFile, type NormalizeFileOptions, type OrientationDetector } from '@/lib/orientation'
 import {
+  MAX_REQUEST_IMAGE_BASE64,
   parseDocument,
+  ParsePayloadTooLargeError,
   ParseTimeoutError,
   ParseTooLongError,
   type DocumentType,
@@ -34,7 +36,7 @@ import {
   type ParseUsage,
 } from '@/lib/pdf-upload'
 import type { CottonMarketingCategory } from '@/lib/cotton-doc-import'
-import { planChunks, rangeLabel, type PageRange } from '@/lib/chunk-plan'
+import { planChunks, rangeLabel, splitBySize, type PageRange } from '@/lib/chunk-plan'
 import { countRowsForType, pdfPageTextRows } from '@/lib/pdf-text'
 
 export { DEFAULT_PAGES_PER_BATCH } from '@/lib/chunk-plan'
@@ -45,7 +47,7 @@ export const DEFAULT_MAX_TOKENS = 8192
 /** The one bigger cap a single dense page gets after truncating. */
 export const DEFAULT_BOOST_MAX_TOKENS = 16384
 
-export type FailReason = 'too_long' | 'timeout' | 'error'
+export type FailReason = 'too_long' | 'timeout' | 'too_large' | 'error'
 
 export type FailedRange = PageRange & { reason: FailReason; message: string }
 
@@ -101,6 +103,9 @@ export type ChunkedParseOptions<T, M> = {
    *  through the 'page_orientation' pre-pass — scans only (a PDF with a text
    *  layer skips it). Pass a detector to script it, or null to turn it off. */
   detectOrientation?: OrientationDetector | null
+  /** Photos: the most base64 one call may carry (default
+   *  MAX_REQUEST_IMAGE_BASE64, under the host's 4.5 MB body limit). */
+  maxChunkBase64?: number
   // ---- test hooks: script the model and the PDF without pdf-lib / pdf.js ----
   parse?: ChunkParseFn
   renderThumbnails?: NormalizeFileOptions['render']
@@ -109,13 +114,15 @@ export type ChunkedParseOptions<T, M> = {
   textRows?: (file: File) => Promise<string[][] | null>
 }
 
-/** TOO_LONG and TIMEOUT split the chunk; anything else gets one plain retry. */
+/** TOO_LONG, TIMEOUT and TOO_LARGE split the chunk; anything else gets one plain retry. */
 export function classifyParseError(e: unknown): FailReason {
   if (e instanceof ParseTooLongError) return 'too_long'
   if (e instanceof ParseTimeoutError) return 'timeout'
+  if (e instanceof ParsePayloadTooLargeError) return 'too_large'
   const code = (e as { code?: unknown } | null)?.code
   if (code === 'TOO_LONG') return 'too_long'
   if (code === 'TIMEOUT') return 'timeout'
+  if (code === 'TOO_LARGE') return 'too_large'
   return 'error'
 }
 
@@ -201,10 +208,16 @@ export async function parseDocumentChunked<T, M = T>(
   if (!opts.pages) targets.push({ from: 1, to: total })
   // An explicit pagesPerBatch is the caller's batch size (and the cap on a
   // counted plan); otherwise the density plan sizes the chunks.
-  const chunks: PageRange[] = targets.flatMap((t) =>
+  let chunks: PageRange[] = targets.flatMap((t) =>
     planChunks({ documentType, maxTokens, from: t.from, to: t.to, rowsByPage, maxPages: opts.pagesPerBatch }),
   )
   if (chunks.length === 0) chunks.push({ from: 1, to: total })
+  // Photos ride inline in the request body, which the host caps at 4.5 MB:
+  // a batch is also cut by weight, so six full-size iPad photos go as two
+  // or three calls instead of one the host refuses.
+  if (isImages) {
+    chunks = splitBySize(chunks, source.map((img) => img.base64.length), opts.maxChunkBase64 ?? MAX_REQUEST_IMAGE_BASE64)
+  }
 
   const parts: Array<{ from: number; part: T }> = []
   const attempts: ParseAttempt[] = []
@@ -256,7 +269,7 @@ export async function parseDocumentChunked<T, M = T>(
       return
     }
     const message = res.error instanceof Error ? res.error.message : String(res.error)
-    if (res.reason === 'too_long' || res.reason === 'timeout') {
+    if (res.reason === 'too_long' || res.reason === 'timeout' || res.reason === 'too_large') {
       if (r.to > r.from) {
         // Halve and read each half in order (depth-first), each with the
         // normal cap and a clean retry budget.

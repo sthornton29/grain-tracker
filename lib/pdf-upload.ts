@@ -49,6 +49,24 @@ export class ParseTimeoutError extends Error {
   }
 }
 
+// Vercel refuses a serverless request body over 4.5 MB with a 413 before the
+// route ever runs (nothing reaches the logs). Photos travel inline as base64,
+// so one call carries at most this many base64 characters of photos — the
+// rest of the JSON is a few hundred bytes. lib/parse-chunked cuts photo
+// batches to fit; 12/9/26 a manager's 21 iPad ticket photos went in batches
+// of 6 (~1.2 MB each) and every full batch was refused.
+export const MAX_REQUEST_IMAGE_BASE64 = 3_800_000
+
+// The photos in one call are more than the host accepts (see above). A
+// "split" error for the chunker: fewer photos per call fit.
+export class ParsePayloadTooLargeError extends Error {
+  readonly code = 'TOO_LARGE' as const
+  constructor(message?: string) {
+    super(message || 'Too many photos to send in one pass.')
+    this.name = 'ParsePayloadTooLargeError'
+  }
+}
+
 const TIMEOUT_RE = /timeout|timed out|504|gateway/i
 
 /** Token usage of one call, from the route's response. */
@@ -773,6 +791,9 @@ export async function parseDocument(
   let payload: Record<string, unknown>
   let cleanup: (() => void) | null = null
   if (Array.isArray(input)) {
+    // Never send a body the host will refuse: fail fast so the chunker splits.
+    const base64Len = input.reduce((s, img) => s + img.base64.length, 0)
+    if (base64Len > MAX_REQUEST_IMAGE_BASE64) throw new ParsePayloadTooLargeError()
     payload = {
       document_type: documentType,
       images: input.map((img) => ({ media_type: img.mediaType, data: img.base64 })),
@@ -806,6 +827,7 @@ export async function parseDocument(
     if (!res.ok) {
       const code = typeof body?.code === 'string' ? body.code : null
       const msg: string | null = typeof body?.error === 'string' ? body.error : null
+      if (res.status === 413) throw new ParsePayloadTooLargeError()
       if (res.status === 422 && code === 'TOO_LONG') {
         throw new ParseTooLongError(msg ?? undefined, { stopReason: body?.stop_reason ?? null, outputTokens: body?.output_tokens ?? null })
       }

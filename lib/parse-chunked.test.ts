@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifyParseError, parseDocumentChunked, type ParseAttempt } from '@/lib/parse-chunked'
-import { ParseTimeoutError, ParseTooLongError, type ParseImage, type ParseOptions } from '@/lib/pdf-upload'
+import { parseDocument, ParsePayloadTooLargeError, ParseTimeoutError, ParseTooLongError, type ParseImage, type ParseOptions } from '@/lib/pdf-upload'
 import { jsonLooksTruncated, stripFences } from '@/lib/parse-response'
 
 // The splitter's mechanics with a SCRIPTED model and a fake PDF: the page
@@ -240,6 +240,86 @@ describe('photos', () => {
     })
     expect(res.failedRanges).toEqual([{ from: 5, to: 5, reason: 'error', message: 'blurry' }])
     expect(res.warning).toBe('Photo 5 returned no tickets after several tries.')
+  })
+})
+
+describe('photos and the host body limit (12/9/26: 21 iPad Bunge tickets)', () => {
+  // Photos of a given base64 weight; the scripted parser finds each photo's
+  // number by identity, so any weight works.
+  const heavy = (n: number, chars: number): ParseImage[] =>
+    Array.from({ length: n }, (_, i) => ({ base64: `${i + 1}:`.padEnd(chars, 'A'), mediaType: 'image/jpeg' }))
+  const rangeIn = (all: ParseImage[]) => (input: File | ParseImage[]) => {
+    const arr = input as ParseImage[]
+    const from = all.indexOf(arr[0]) + 1
+    return { from, to: from + arr.length - 1 }
+  }
+  // The host as it behaved: a body over 4.5 MB is refused before the route runs.
+  const HOST_LIMIT = 4_500_000
+  const refuseOver = (all: ParseImage[], calls: string[]) => async (input: File | ParseImage[]) => {
+    const r = rangeIn(all)(input)
+    calls.push(`${r.from}-${r.to}`)
+    const body = (input as ParseImage[]).reduce((s, img) => s + img.base64.length, 0)
+    if (body > HOST_LIMIT) throw new ParsePayloadTooLargeError()
+    return { items: Array.from({ length: r.to - r.from + 1 }, (_, i) => r.from + i) }
+  }
+
+  it('the manager\'s upload: 21 photos of ~1.2 MB read in full, no call over the limit', async () => {
+    const photos = heavy(21, 1_200_000)
+    const calls: string[] = []
+    const res = await parseDocumentChunked<Part>(photos, 'tickets', { pagesPerBatch: 6, merge, parse: refuseOver(photos, calls) })
+    expect(res.failedRanges).toEqual([])
+    expect(res.warning).toBeNull()
+    expect(res.data.items).toEqual(Array.from({ length: 21 }, (_, i) => i + 1))
+    // Three photos (3.6 M) to a call: seven calls, none refused.
+    expect(calls).toEqual(['1-3', '4-6', '7-9', '10-12', '13-15', '16-18', '19-21'])
+    expect(res.attempts.every((a) => a.outcome === 'ok')).toBe(true)
+  })
+
+  it('a batch the host still refuses is halved, not retried whole', async () => {
+    const photos = heavy(6, 1_000_000)
+    const calls: string[] = []
+    // A budget above the host's limit, so the first call is refused.
+    const res = await parseDocumentChunked<Part>(photos, 'tickets', { pagesPerBatch: 6, maxChunkBase64: 10_000_000, merge, parse: refuseOver(photos, calls) })
+    expect(calls).toEqual(['1-6', '1-3', '4-6'])
+    expect(res.data.items).toEqual([1, 2, 3, 4, 5, 6])
+    expect(res.failedRanges).toEqual([])
+  })
+
+  it('one photo too big for any call is reported, not retried', async () => {
+    const calls: string[] = []
+    const res = await parseDocumentChunked<Part>([...heavy(1, 5_000_000), ...heavy(1, 1000)], 'tickets', { pagesPerBatch: 6, merge, parse: async (input) => {
+      const arr = input as ParseImage[]
+      calls.push(String(arr.length))
+      if (arr.some((img) => img.base64.length > HOST_LIMIT)) throw new ParsePayloadTooLargeError()
+      return { items: [arr.length] }
+    } })
+    expect(calls).toEqual(['1', '1'])
+    expect(res.failedRanges).toEqual([{ from: 1, to: 1, reason: 'too_large', message: expect.any(String) }])
+    expect(res.warning).toBe('Photo 1 returned no tickets after several tries.')
+  })
+
+  it('parseDocument refuses an over-limit photo body without sending it', async () => {
+    const realFetch = globalThis.fetch
+    let sent = 0
+    globalThis.fetch = (async () => { sent += 1; throw new Error('should not send') }) as typeof fetch
+    try {
+      await expect(parseDocument(heavy(4, 1_000_000), 'tickets')).rejects.toBeInstanceOf(ParsePayloadTooLargeError)
+      expect(sent).toBe(0)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  it('a 413 from the host is a split error', async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response('Request Entity Too Large\n\nFUNCTION_PAYLOAD_TOO_LARGE', { status: 413 })) as typeof fetch
+    try {
+      await expect(parseDocument(heavy(1, 1000), 'tickets')).rejects.toBeInstanceOf(ParsePayloadTooLargeError)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(classifyParseError(new ParsePayloadTooLargeError())).toBe('too_large')
+    expect(classifyParseError({ code: 'TOO_LARGE' })).toBe('too_large')
   })
 })
 

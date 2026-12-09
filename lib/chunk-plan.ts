@@ -142,6 +142,30 @@ export function planChunks(input: {
   return out
 }
 
+/**
+ * Cut planned chunks further so no chunk's pages weigh more than `budget`
+ * (sizes[i] is page i+1's size — for photos, its base64 length). In order,
+ * greedy; a page that alone exceeds the budget still gets its own chunk.
+ */
+export function splitBySize(chunks: PageRange[], sizes: number[], budget: number): PageRange[] {
+  const out: PageRange[] = []
+  for (const c of chunks) {
+    let start = c.from
+    let sum = 0
+    for (let p = c.from; p <= c.to; p++) {
+      const s = Math.max(0, sizes[p - 1] ?? 0)
+      if (p > start && sum + s > budget) {
+        out.push({ from: start, to: p - 1 })
+        start = p
+        sum = 0
+      }
+      sum += s
+    }
+    out.push({ from: start, to: c.to })
+  }
+  return out
+}
+
 /** "1–6" / "8" labels for progress and error copy. */
 export function rangeLabel(r: PageRange): string {
   return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`

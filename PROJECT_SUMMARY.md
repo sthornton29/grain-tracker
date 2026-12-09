@@ -572,6 +572,13 @@ by load number, bales/PBIs by the digits-no-leading-zeros rule, settings records
 `mergeSettingsExtractions`, exact-JSON repeats otherwise — and take header/scalar fields from
 the first non-null chunk (page 1). Single-chunk documents behave exactly like the old direct
 call, including error identity (`PdfTooLargeError`).
+**Photo batches are also cut by weight** (12/9/26): photos ride inline as base64 and Vercel
+refuses a request body over 4.5 MB with a 413 before the route runs (nothing in the logs), so
+`splitBySize` (`lib/chunk-plan.ts`) keeps each call under `MAX_REQUEST_IMAGE_BASE64` (3.8 M
+chars, `lib/pdf-upload.ts`); `parseDocument` refuses an over-limit body without sending it, and
+a 413 or that refusal (`ParsePayloadTooLargeError`, reason `too_large`) halves the chunk like a
+timeout. Found when 21 iPad photos of Bunge tickets went in batches of 6 (~1.2 MB each): every
+full batch was refused and only the last 3 photos were read.
 
 The route selects one of **15 hard-coded prompts** by `document_type` (the cotton marketing
 type additionally carries **7 focused category sub-prompts** and accepts an optional `category`
