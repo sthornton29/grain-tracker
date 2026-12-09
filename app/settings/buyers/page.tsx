@@ -58,6 +58,9 @@ export default function BuyersPage() {
   const [newBuyerName, setNewBuyerName] = useState('')
   const [editingBuyerId, setEditingBuyerId] = useState<string | null>(null)
   const [editBuyerName, setEditBuyerName] = useState('')
+  // 0106: the buyer's contact, printed on every contract delivery sheet.
+  const [editContactName, setEditContactName] = useState('')
+  const [editContactPhone, setEditContactPhone] = useState('')
   const [expandedBuyerId, setExpandedBuyerId] = useState<string | null>(null)
   const [newLocByBuyer, setNewLocByBuyer] = useState<Record<string, LocForm>>({})
   const [editingLocId, setEditingLocId] = useState<string | null>(null)
@@ -158,7 +161,11 @@ export default function BuyersPage() {
 
   async function saveBuyer(id: string) {
     if (!editBuyerName.trim()) return
-    const { error } = await supabase.from('buyers').update({ name: editBuyerName.trim() }).eq('id', id)
+    const { error } = await supabase.from('buyers').update({
+      name: editBuyerName.trim(),
+      contact_name: editContactName.trim() || null,
+      contact_phone: editContactPhone.trim() || null,
+    }).eq('id', id)
     if (error) { setErr(reportError(error, { action: 'finish that' })); return }
     setEditingBuyerId(null)
     setErr(null)
@@ -462,11 +469,28 @@ export default function BuyersPage() {
           return (
             <li key={b.id} className="px-4 py-3">
               {editingBuyerId === b.id ? (
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="grid grid-cols-1 sm:grid-cols-[2fr_1.5fr_1fr_auto_auto] gap-2 items-center">
                   <input
                     value={editBuyerName}
                     onChange={(e) => setEditBuyerName(e.target.value)}
-                    className={`flex-1 min-w-0 ${inputCls}`}
+                    aria-label="Buyer name"
+                    placeholder="Buyer name"
+                    className={`min-w-0 ${inputCls}`}
+                  />
+                  <input
+                    value={editContactName}
+                    onChange={(e) => setEditContactName(e.target.value)}
+                    aria-label="Contact"
+                    placeholder="Contact (optional)"
+                    className={`min-w-0 ${inputCls}`}
+                  />
+                  <input
+                    value={editContactPhone}
+                    onChange={(e) => setEditContactPhone(e.target.value)}
+                    aria-label="Contact phone"
+                    placeholder="Phone (optional)"
+                    inputMode="tel"
+                    className={`min-w-0 ${inputCls}`}
                   />
                   <button onClick={() => saveBuyer(b.id)} className="text-green-700 font-semibold">Save</button>
                   <button onClick={() => setEditingBuyerId(null)} className="text-slate-500">Cancel</button>
@@ -475,6 +499,11 @@ export default function BuyersPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold">{b.name}</div>
+                    {(b.contact_name || b.contact_phone) && (
+                      <div className="text-sm text-slate-600">
+                        {[b.contact_name, b.contact_phone].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
                     <div className="text-sm text-slate-500">
                       {list.length} delivery location{list.length === 1 ? '' : 's'}
                       {(schedulesByBuyer.get(b.id)?.length ?? 0) > 0 && (
@@ -489,7 +518,7 @@ export default function BuyersPage() {
                     {isExpanded ? 'Hide details' : 'Locations & schedules'}
                   </button>
                   <button
-                    onClick={() => { setEditingBuyerId(b.id); setEditBuyerName(b.name) }}
+                    onClick={() => { setEditingBuyerId(b.id); setEditBuyerName(b.name); setEditContactName(b.contact_name ?? ''); setEditContactPhone(b.contact_phone ?? '') }}
                     className="text-brand-deep"
                   >Edit</button>
                   <button onClick={() => removeBuyer(b.id)} className="text-red-600">Delete</button>

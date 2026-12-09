@@ -108,7 +108,8 @@ export default function NewContractPage() {
     }
     const id = (data as { id: string }).id
     if (source) await attachContractDocument(supabase, id, source)
-    router.push(`/contracts/${id}`)
+    // ?created=1: the contract page offers the delivery sheet to print.
+    router.push(`/contracts/${id}?created=1`)
     router.refresh()
   }
 

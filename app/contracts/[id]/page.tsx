@@ -11,6 +11,9 @@ import ContractAttachments from '@/components/contract-attachments'
 import SeedContractDetail from '@/components/seed-contract-detail'
 import type { SeedContractDetails, SeedContractPayment, SeedContractPremium, SeedPricingElection } from '@/lib/seed-contracts'
 import StaticExportBar from '@/components/static-export-bar'
+import ContractSheetButton from '@/components/contract-sheet-button'
+import type { ContractSheetData } from '@/lib/contract-sheet'
+import { fetchOrgBranding } from '@/lib/branding'
 import { formatNumber, type ExportCell, type ExportPayload, type NumFmt } from '@/lib/exports'
 import { fmtDate } from '@/lib/format-date'
 import { fmtInt, fmtUsd, fmtNum, theadCls } from '@/components/reports/report-format'
@@ -110,7 +113,7 @@ async function fetchLoadsForContract(
   return { loads, sales }
 }
 
-export default async function ContractDetailPage({ params }: { params: { id: string } }) {
+export default async function ContractDetailPage({ params, searchParams }: { params: { id: string }; searchParams?: { created?: string } }) {
   const supabase = createClient()
 
   const { data: contractData, error: contractErr } = await supabase
@@ -254,6 +257,34 @@ export default async function ContractDetailPage({ params }: { params: { id: str
     )
   }
 
+  // The paper delivery sheet (lib/contract-sheet.ts). The buyer's contact
+  // (0106) is read on its own and never blocks the page: before the column
+  // exists, or with no buyer, the sheet prints a line to write it in.
+  const [buyerContactQ, branding] = await Promise.all([
+    contract.buyer_id
+      ? supabase.from('buyers').select('contact_name, contact_phone').eq('id', contract.buyer_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    fetchOrgBranding(supabase),
+  ])
+  const buyerContact = (buyerContactQ.error ? null : buyerContactQ.data) as { contact_name: string | null; contact_phone: string | null } | null
+  const sheetData: ContractSheetData = {
+    farmName: branding.displayName,
+    cropName: contract.crop?.name ?? null,
+    cropYear: contract.crop_year,
+    buyerName: contract.buyer?.name ?? null,
+    contractNumber: contract.contract_number,
+    // What was signed, even after a close short.
+    contractedBushels: Number(contract.original_contracted_bushels ?? contract.contracted_bushels),
+    dateSold: contract.date_sold,
+    deliveryType: contract.delivery_type,
+    deliveryLocationName: contract.delivery_location?.name ?? null,
+    deliveryStartDate: contract.delivery_start_date,
+    deliveryEndDate: contract.delivery_end_date,
+    contactName: buyerContact?.contact_name ?? null,
+    contactPhone: buyerContact?.contact_phone ?? null,
+  }
+  const justCreated = searchParams?.created === '1'
+
   const detailRows: Array<[string, React.ReactNode]> = [
     ['Buyer', contract.buyer?.name ?? '—'],
     ['Crop', contract.crop?.name ?? '—'],
@@ -367,6 +398,7 @@ export default async function ContractDetailPage({ params }: { params: { id: str
       <div className="flex items-center gap-3 flex-wrap print:hidden">
         <Link href="/contracts" className="text-sm text-brand-deep">← Back to contracts</Link>
         <div className="flex-1" />
+        <ContractSheetButton data={sheetData} />
         <StaticExportBar payload={contractExportPayload} />
         <ContractActions
           contractId={contract.id}
@@ -378,6 +410,19 @@ export default async function ContractDetailPage({ params }: { params: { id: str
           originalContractedBu={contract.original_contracted_bushels == null ? null : Number(contract.original_contracted_bushels)}
         />
       </div>
+
+      {justCreated && (
+        <div className="rounded-xl border border-brand/40 bg-green-50 px-4 py-3 flex items-center gap-3 flex-wrap print:hidden">
+          <div className="flex-1 min-w-0 text-sm">
+            <span className="font-semibold">Contract saved.</span>{' '}
+            Print its delivery sheet to keep the handwritten record of each load.
+            {!sheetData.contactName && !sheetData.contactPhone && (
+              <span className="text-slate-600"> No contact is saved for this buyer, so the sheet leaves a line to write one in (add it under <Link href="/settings/buyers" className="underline">Settings → Buyers</Link>).</span>
+            )}
+          </div>
+          <ContractSheetButton data={sheetData} primary />
+        </div>
+      )}
 
       <div className="bg-white rounded-xl shadow p-6 print:shadow-none print:rounded-none print:p-0 space-y-6">
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">

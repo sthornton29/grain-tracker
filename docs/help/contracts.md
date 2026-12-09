@@ -1,8 +1,8 @@
 ---
 page_route: /contracts
 title: Contracts
-updated: 2026-10-13
-keywords: contracts, forward, cash, HTA, basis, futures, pricing, delivered, contracted, first notice day, delivery window, attachments, entity, seed, seed contract, seed production, spot, spot contract, spot sales, weighted average, price later, delayed price, DP, price bushels, unpriced, split load
+updated: 2026-12-09
+keywords: contracts, delivery sheet, contract sheet, print, handwritten, truck log, forward, cash, HTA, basis, futures, pricing, delivered, contracted, first notice day, delivery window, attachments, entity, seed, seed contract, seed production, spot, spot contract, spot sales, weighted average, price later, delayed price, DP, price bushels, unpriced, split load
 ---
 ## What this page is for
 
@@ -15,6 +15,7 @@ The contract tracker shows every grain contract with how much you've delivered a
 - Tap a contract to open its printable detail page: the full terms, every load delivered against it (your dry bushels beside the buyer's settled net bushels), attachments, and actions to mark it complete or delete it.
 - Press **New Contract** to enter one grain contract — buyer, crop, crop year, and contracted bushels are required, and the form points out anything missing before it saves. Have the buyer's contract? Press **Upload contract PDF or photo** at the top of the form and the fields fill in from the document; check them, then save, and the document attaches to the contract. The small caret beside the button holds **Seed contract** for acreage-based seed production agreements and **Several at once** for entering from a spreadsheet (Settings → Contracts).
 - Attach the signed paper contract on the detail page so it's always at hand.
+- **Print delivery sheet** on a contract's page makes the paper form you keep with the contract and fill in by hand as trucks go out. The top of the sheet has the crop year, buyer, contract number, total bushels, date sold, delivery terms (FOB or delivered, and the delivery window), and the buyer's contact and phone. Below that are numbered lines for date, time, truck description, where the load came from, moisture and bushels. You get one line per 1,000 bushels, and the last page is lined to the bottom. Right after you save a new contract, the page offers the sheet. **Save PDF** downloads it named like your old sheets ("Corn - Buyer 50,000 (Sold May 4, 2026) Contract #1234.pdf") so you can file it with the contract. The contact comes from the buyer in Settings → Buyers. With none saved, the sheet leaves a line to write one in. The sheet leaves the price off.
 
 ## Contract types in plain words
 

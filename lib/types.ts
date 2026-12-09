@@ -149,7 +149,13 @@ export type ExternalTruck = {
   buyer_id: string | null
   created_at: string
 }
-export type Buyer = { id: string; name: string }
+export type Buyer = {
+  id: string
+  name: string
+  /** 0106: printed on the contract delivery sheet ("Contact & phone #"). */
+  contact_name?: string | null
+  contact_phone?: string | null
+}
 export type DeliveryLocation = {
   id: string
   buyer_id: string

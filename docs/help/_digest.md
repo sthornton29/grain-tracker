@@ -1,6 +1,6 @@
 # Turnrow capabilities digest
 
-Generated 2026-11-19 · version 0.1.0 · build ca14c12. Compiled from docs/help — regenerate with `npm run help:build`.
+Generated 2026-12-09 · version 0.1.0 · build f6d5837. Compiled from docs/help — regenerate with `npm run help:build`.
 
 # What Turnrow does NOT do
 
@@ -149,6 +149,7 @@ The contract tracker shows every grain contract with how much you've delivered a
 - Tap a contract to open its printable detail page: the full terms, every load delivered against it (your dry bushels beside the buyer's settled net bushels), attachments, and actions to mark it complete or delete it.
 - Press **New Contract** to enter one grain contract — buyer, crop, crop year, and contracted bushels are required, and the form points out anything missing before it saves. Have the buyer's contract? Press **Upload contract PDF or photo** at the top of the form and the fields fill in from the document; check them, then save, and the document attaches to the contract. The small caret beside the button holds **Seed contract** for acreage-based seed production agreements and **Several at once** for entering from a spreadsheet (Settings → Contracts).
 - Attach the signed paper contract on the detail page so it's always at hand.
+- **Print delivery sheet** on a contract's page makes the paper form you keep with the contract and fill in by hand as trucks go out. The top of the sheet has the crop year, buyer, contract number, total bushels, date sold, delivery terms (FOB or delivered, and the delivery window), and the buyer's contact and phone. Below that are numbered lines for date, time, truck description, where the load came from, moisture and bushels. You get one line per 1,000 bushels, and the last page is lined to the bottom. Right after you save a new contract, the page offers the sheet. **Save PDF** downloads it named like your old sheets ("Corn - Buyer 50,000 (Sold May 4, 2026) Contract #1234.pdf") so you can file it with the contract. The contact comes from the buyer in Settings → Buyers. With none saved, the sheet leaves a line to write one in. The sheet leaves the price off.
 
 ## Contract types in plain words
 
@@ -1736,6 +1737,7 @@ Buyers are the businesses you sell and haul to — elevators, river terminals, f
 ## How to use it
 
 - Type a name and **Add Buyer** to create one. Expand a buyer to add its delivery locations, each with an optional address.
+- **Edit** a buyer to add the person you deal with there and their phone. The contact prints on every contract delivery sheet for that buyer (the paper sheet you print from a contract's page).
 - **Find buyers near me** searches the web for elevators, terminals, and other buyers that handle your crops near a zip code you enter, within a radius you pick. Results come back as a checklist — tick the ones you actually sell to, edit a name if it isn't quite right, and add them. Anything you don't tick is discarded, and results already in your list are marked so you don't double up.
 - To bring in a whole list at once, use the spreadsheet import at the top — one row per buyer, locations in one cell separated by semicolons. There's also an **Upload a buyer list** card that reads buyer names and delivery locations out of any document, alongside anything else it finds worth filing elsewhere.
 - **Discount schedules live on each buyer.** Expand a buyer and its schedules are right there — crop, effective date, rule count, and a link to the original sheet — with **Upload discount schedule** on the buyer's own card (photo or PDF; Turnrow reads where drying and test-weight charges start, the rates or bracket scales, rejection points; review and confirm — nothing saves until you do). When a buyer posts a new sheet, upload it too — the effective dates keep each one applied to its own period; to replace a bad read, delete it and upload again.
