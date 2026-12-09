@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeBushels } from '@/lib/shrink'
+import { computeBushels, ticketNetBushelsOverride } from '@/lib/shrink'
 import type { ShrinkInput } from '@/lib/shrink'
 
 // All expected values below are hand-derived from the FSA1078 formulas in
@@ -235,5 +235,35 @@ describe('computeBushels - soybeans (13% / 60) and wheat (13.5% / 60)', () => {
     const r = computeBushels(input({ netWeightLb: 60000, moisturePct: 12, ...WHEAT }))
     expect(r.dryBushels).toBeCloseTo(1000, 6)
     expect(r.dryBushels).toBe(r.wetBushels)
+  })
+})
+
+describe("ticketNetBushelsOverride — a scanned ticket's NET bushels line", () => {
+  const soyDry = (netLb: number, mc: number) =>
+    computeBushels({ netWeightLb: netLb, moisturePct: mc, baseMoisturePct: 13, baseLbPerBushel: 60 }).dryBushels
+  it('Bunge 12/3/26 #0510111: no dock, NET UNITS 1013 = 60,780 lb / 60, so the weight math stands', () => {
+    expect(ticketNetBushelsOverride(1013, soyDry(60780, 8.9))).toBeNull()
+  })
+  it("a docked load (Bunge 0506435: 441.33 by weight, 439.57 paid) takes the ticket's net", () => {
+    expect(ticketNetBushelsOverride(439.57, soyDry(26480, 10.7))).toBe(439.57)
+    // printed as whole bushels it still wins: 440 is what the ticket says
+    expect(ticketNetBushelsOverride(440, soyDry(26480, 10.7))).toBe(440)
+  })
+  it('whole-bushel rounding on the ticket is not a difference (61,100 lb = 1,018.33; ticket 1018)', () => {
+    expect(ticketNetBushelsOverride(1018, soyDry(61100, 11.7))).toBeNull()
+    expect(ticketNetBushelsOverride('1018.33', soyDry(61100, 11.7))).toBeNull()
+  })
+  it("soybeans over 13% that the elevator did not shrink: the ticket's bushels win (2-44-0502204)", () => {
+    expect(soyDry(61220, 13.6)!).toBeCloseTo(1013.29, 1)
+    expect(ticketNetBushelsOverride(1020.33, soyDry(61220, 13.6))).toBe(1020.33)
+  })
+  it('no printed bushels, zero, or junk leaves the load on the weight math', () => {
+    expect(ticketNetBushelsOverride(null, 1000)).toBeNull()
+    expect(ticketNetBushelsOverride(undefined, 1000)).toBeNull()
+    expect(ticketNetBushelsOverride(0, 1000)).toBeNull()
+    expect(ticketNetBushelsOverride('', 1000)).toBeNull()
+  })
+  it("no weight to compute from: the ticket's bushels are all there is", () => {
+    expect(ticketNetBushelsOverride(998, null)).toBe(998)
   })
 })

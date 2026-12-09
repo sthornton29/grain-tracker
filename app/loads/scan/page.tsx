@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { computeBushels } from '@/lib/shrink'
+import { computeBushels, ticketNetBushelsOverride } from '@/lib/shrink'
 import { cropYearOptionsFromPlantings } from '@/lib/plantings'
 import { plantedFieldIds } from '@/lib/planted-scope'
 import { fetchAllRows } from '@/lib/fetch-all-rows'
@@ -60,6 +60,10 @@ type Row = {
   net_weight: string
   moisture: string
   test_weight: string
+  /** The NET bushels the ticket prints (Bunge's "NET UNITS"), editable. When
+   *  it differs from the weight math beyond rounding it is saved as the
+   *  load's bushels (dry_bushels_override) — lib/shrink ticketNetBushelsOverride. */
+  ticket_net_bu: string
   from_type: '' | 'field' | 'bin'
   from_field_id: string
   from_bin_id: string
@@ -178,6 +182,7 @@ function ticketToRow(t: TicketExtraction, refs: Refs, pageCropYear: string, toda
     net_weight: numStr(net),
     moisture: numStr(t.moisture),
     test_weight: numStr(t.test_weight),
+    ticket_net_bu: numStr(t.net_bushels),
     from_type,
     from_field_id,
     from_bin_id,
@@ -216,7 +221,7 @@ function rowStatus(r: Row, cropYear: string): 'ready' | 'review' {
   return 'ready'
 }
 
-const COLUMNS = ['Status', 'Date', 'Time', 'Ticket #', 'Truck', 'Crop', 'Gross lb', 'Tare lb', 'Net lb', 'Moisture %', 'Test wt', 'From', 'To', 'Sale', 'Bushels', ''] as const
+const COLUMNS = ['Status', 'Date', 'Time', 'Ticket #', 'Truck', 'Crop', 'Gross lb', 'Tare lb', 'Net lb', 'Moisture %', 'Test wt', 'Net bu', 'From', 'To', 'Sale', 'Bushels', ''] as const
 
 // A labelled cell in the stacked-card layout. Module-level on purpose: a
 // component defined inside render remounts its inputs on every keystroke.
@@ -473,6 +478,19 @@ export default function ScanTicketsPage() {
     setRows((rs) => rs.filter((_, j) => j !== i))
   }
 
+  // The row's bushels: the weight math, and the ticket's own NET bushels when
+  // they differ beyond rounding (a Bunge dock, an unshrunk soybean load).
+  function bushelsFor(r: Row) {
+    const crop = crops.find((c) => c.id === r.crop_id)
+    const { wetBushels, dryBushels } = computeBushels({
+      netWeightLb: num(r.net_weight),
+      moisturePct: num(r.moisture),
+      baseMoisturePct: crop?.base_moisture_pct ?? null,
+      baseLbPerBushel: crop?.base_lb_per_bushel ?? null,
+    })
+    return { wetBushels, dryBushels, ticketOverride: ticketNetBushelsOverride(r.ticket_net_bu, dryBushels) }
+  }
+
   function statusFor(r: Row) {
     return rowStatus(r, cropYear)
   }
@@ -529,7 +547,8 @@ export default function ScanTicketsPage() {
           moisture: num(r.moisture),
           test_weight: num(r.test_weight),
           bushels: null,
-          dry_bushels_override: null,
+          // The ticket's NET bushels when they differ from the weight math.
+          dry_bushels_override: bushelsFor(r).ticketOverride,
           from_type: r.from_type || null,
           from_field_id: r.from_type === 'field' ? r.from_field_id || null : null,
           from_bin_id: r.from_type === 'bin' ? r.from_bin_id || null : null,
@@ -664,13 +683,7 @@ export default function ScanTicketsPage() {
   // into stacked cards (below xl) — the same inputs, two layouts.
   function fieldsFor(r: Row, i: number): Record<(typeof COLUMNS)[number], ReactNode> & { tareWarn: string | null } {
     const st = statusFor(r)
-    const crop = crops.find((c) => c.id === r.crop_id)
-    const { wetBushels, dryBushels } = computeBushels({
-      netWeightLb: num(r.net_weight),
-      moisturePct: num(r.moisture),
-      baseMoisturePct: crop?.base_moisture_pct ?? null,
-      baseLbPerBushel: crop?.base_lb_per_bushel ?? null,
-    })
+    const { wetBushels, dryBushels, ticketOverride } = bushelsFor(r)
     const ff = fieldsForCrop(r.crop_id, r.from_type === 'field' ? r.from_field_id : '')
     const bb = binsForCrop(r.crop_id)
     const cc = contractsFor(r.to_buyer_id, r.crop_id)
@@ -728,6 +741,19 @@ export default function ScanTicketsPage() {
       'Net lb': <input type="number" step="0.01" inputMode="decimal" aria-label="Net pounds" value={r.net_weight} onChange={(e) => updateRow(i, { net_weight: e.target.value })} className={`${inputCls} tabular-nums ${hl((num(r.net_weight) ?? 0) <= 0)}`} />,
       'Moisture %': <input type="number" step="0.01" inputMode="decimal" aria-label="Moisture percent" value={r.moisture} onChange={(e) => updateRow(i, { moisture: e.target.value })} className={`${inputCls} tabular-nums`} />,
       'Test wt': <input type="number" step="0.01" inputMode="decimal" aria-label="Test weight" value={r.test_weight} onChange={(e) => updateRow(i, { test_weight: e.target.value })} className={`${inputCls} tabular-nums`} />,
+      'Net bu': (
+        <input
+          type="number"
+          step="0.01"
+          inputMode="decimal"
+          aria-label="Net bushels on the ticket"
+          title="The NET bushels printed on the ticket, after any dock. Saved as the load's bushels when it differs from the weight."
+          placeholder="—"
+          value={r.ticket_net_bu}
+          onChange={(e) => updateRow(i, { ticket_net_bu: e.target.value })}
+          className={`${inputCls} tabular-nums ${ticketOverride != null ? 'border-amber-400' : ''}`}
+        />
+      ),
       From: (
         <div className={`${hl(fromMissing)} space-y-1`}>
           <div className="flex gap-1">
@@ -832,7 +858,13 @@ export default function ScanTicketsPage() {
           <div className="text-xs text-slate-500">wet</div>
           <div>{wetBushels != null ? fmtInt(wetBushels) : '—'}</div>
           <div className="text-xs text-slate-500 mt-1">dry</div>
-          <div className="font-semibold">{dryBushels != null ? fmtInt(dryBushels) : '—'}</div>
+          <div className={ticketOverride != null ? 'text-slate-400 line-through' : 'font-semibold'}>{dryBushels != null ? fmtInt(dryBushels) : '—'}</div>
+          {ticketOverride != null && (
+            <>
+              <div className="text-xs text-amber-700 mt-1">ticket net</div>
+              <div className="font-semibold">{ticketOverride.toLocaleString('en-US', { maximumFractionDigits: 2 })}</div>
+            </>
+          )}
         </div>
       ),
       '': (
@@ -954,6 +986,7 @@ export default function ScanTicketsPage() {
                       <td className="px-2 py-1" style={{ minWidth: 90 }}>{f['Net lb']}</td>
                       <td className="px-2 py-1" style={{ minWidth: 80 }}>{f['Moisture %']}</td>
                       <td className="px-2 py-1" style={{ minWidth: 80 }}>{f['Test wt']}</td>
+                      <td className="px-2 py-1" style={{ minWidth: 90 }}>{f['Net bu']}</td>
                       <td className="px-2 py-1" style={{ minWidth: 200 }}>{f.From}</td>
                       <td className="px-2 py-1" style={{ minWidth: 200 }}>{f.To}</td>
                       <td className="px-2 py-1" style={{ minWidth: 170 }}>{f.Sale}</td>
@@ -993,7 +1026,8 @@ export default function ScanTicketsPage() {
                     <Field label="Net lb">{f['Net lb']}</Field>
                     <Field label="Moisture %">{f['Moisture %']}</Field>
                     <Field label="Test wt">{f['Test wt']}</Field>
-                    <Field label="Bushels"><div className="flex justify-end">{f.Bushels}</div></Field>
+                    <Field label="Net bu (ticket)">{f['Net bu']}</Field>
+                    <Field label="Bushels" span><div className="flex justify-end">{f.Bushels}</div></Field>
                     <Field label="From" span>{f.From}</Field>
                     <Field label="To" span>{f.To}</Field>
                     {r.to_type === 'buyer' && <Field label="Sale" span>{f.Sale}</Field>}

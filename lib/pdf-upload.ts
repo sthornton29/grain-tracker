@@ -412,6 +412,9 @@ export type TicketExtraction = {
   gross_weight: number | null
   tare_weight: number | null
   net_weight: number | null
+  /** The NET bushels the ticket prints (after dockage / shrink), when it
+   *  prints bushels at all — Bunge's "NET UNITS". Absent on pre-12/9/26 reads. */
+  net_bushels?: number | null
   moisture: number | null
   test_weight: number | null
   from_type: 'field' | 'bin' | null

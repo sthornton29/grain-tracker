@@ -258,7 +258,7 @@ export default async function LoadDetailPage({ params }: { params: { id: string 
       ['Moisture (%)', num(load.moisture, 'dec1')],
       ['Test weight (lb/bu)', num(load.test_weight, 'dec1')],
       ['Wet bushels', num(wetBushels, 'bu')],
-      [load.dry_bushels_override != null ? 'Dry bushels (manual override)' : 'Dry bushels', num(dryBushels, 'bu')],
+      [load.dry_bushels_override != null ? 'Dry bushels (set on the load: ticket net or by hand)' : 'Dry bushels', num(dryBushels, 'bu')],
     ],
   })
   if (splits.length > 0) {
@@ -392,7 +392,7 @@ export default async function LoadDetailPage({ params }: { params: { id: string 
           <Def label="Moisture" value={load.moisture != null ? `${load.moisture}%` : '—'} />
           <Def label="Test weight" value={load.test_weight != null ? `${load.test_weight} lb/bu` : '—'} />
           <Def label="Wet bushels" value={fmt(wetBushels)} />
-          <Def label="Dry bushels" value={fmt(dryBushels)} sub={load.dry_bushels_override != null ? 'manual override' : undefined} />
+          <Def label="Dry bushels" value={fmt(dryBushels)} sub={load.dry_bushels_override != null ? 'set on the load (ticket net or by hand)' : undefined} />
         </dl>
       </Section>
 

@@ -51,6 +51,25 @@ export function computeBushels(input: ShrinkInput): ShrinkResult {
   }
 }
 
+/**
+ * The bushels a scanned ticket's own NET bushels line should set on the load
+ * (its dry_bushels_override), or null to leave the load on the weight math.
+ *
+ * Elevators credit NET units, which can sit below net lb ÷ test weight:
+ * Bunge docks foreign material (0506435: 441.33 bu by weight, 439.57 paid)
+ * and prices soybean moisture instead of shrinking it (2-44-0502204 at
+ * 13.6%: 1,020.33 paid, 1,013.3 by our shrink). The printed figure wins when
+ * it differs from the computed dry bushels by more than a ticket's whole-
+ * bushel rounding; within that, the exact weight math stands.
+ */
+export function ticketNetBushelsOverride(ticketNetBushels: number | string | null | undefined, computedDryBushels: number | null | undefined): number | null {
+  const printed = toNum(ticketNetBushels)
+  if (printed == null || printed <= 0) return null
+  const computed = toNum(computedDryBushels)
+  if (computed == null) return printed
+  return Math.abs(printed - computed) > 0.5 ? printed : null
+}
+
 function toNum(v: number | string | null | undefined): number | null {
   if (v == null || v === '') return null
   const n = typeof v === 'number' ? v : Number(v)

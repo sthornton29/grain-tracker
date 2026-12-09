@@ -1714,7 +1714,7 @@ export default function LoadForm({ initial, initialSplits, mode }: Props) {
         <div className="text-sm">
           <span className="text-slate-500">Used for reports: </span>
           <span className="tabular-nums font-semibold">{fmt(dryBushels)} bu</span>
-          {overridden && <span className="text-amber-700 text-xs ml-2">(entered by hand)</span>}
+          {overridden && <span className="text-amber-700 text-xs ml-2">(set on the load: ticket net or by hand)</span>}
         </div>
 
         {!showOverride ? (

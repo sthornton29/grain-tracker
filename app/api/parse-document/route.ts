@@ -202,6 +202,8 @@ const TICKETS_PROMPT = `This PDF contains one or more scanned grain hauling tick
 - gross_weight (gross weight in pounds — null if not visible)
 - tare_weight (tare weight in pounds — null if not visible)
 - net_weight (net weight in pounds — null if not visible. If gross and tare are present but net is not, calculate it)
+- net_bushels (the NET bushels the ticket itself prints for the load, after any dockage or shrink — e.g. "NET UNITS 1008 BU", "Net Bu", "Net Bushels", "Dry Bu". Copy it exactly as printed, decimals included. NEVER the gross bushels ("GROSS UNITS", "Gross Bu") and never a pounds figure. null when the ticket prints no bushels)
+- WEIGHTS vs BUSHELS: many elevator tickets print TWO blocks — pounds ("GROSS 91,340 lb", "TARE 30,560 lb", "NET 60,780 lb") and bushels ("GROSS UNITS 1013 BU", "DOCK UNITS 5 BU", "NET UNITS 1008 BU"; Bunge prints both). gross_weight / tare_weight / net_weight come ONLY from the pounds lines; net_bushels comes ONLY from the NET bushels line.
 - moisture (moisture percentage as a decimal number like 14.5 — null if not visible)
 - test_weight (test weight in lbs per bushel — null if not visible)
 - from_type ("field" or "bin" — infer from context if possible, null if unclear)
@@ -222,6 +224,7 @@ Respond ONLY in JSON with no other text, no markdown backticks. Use this exact f
       "gross_weight": number or null,
       "tare_weight": number or null,
       "net_weight": number or null,
+      "net_bushels": number or null,
       "moisture": number or null,
       "test_weight": number or null,
       "from_type": "field or bin or null",
